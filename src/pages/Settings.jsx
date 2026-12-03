@@ -101,6 +101,7 @@ function Settings() {
       custom_price_label: '',
       tax_number: '',
       pos_layout: 'two_stage',
+      product_scope: parsedSaved?.product_scope || 'both',
       batch_costing_enabled: parsedSaved?.batch_costing_enabled || false,
       costing_method: parsedSaved?.costing_method || 'fifo'
     }
@@ -306,6 +307,7 @@ function Settings() {
         custom_price_label:   data.custom_price_label   || saved.custom_price_label   || prev.custom_price_label   || '',
         tax_number:           data.tax_number           || saved.tax_number           || prev.tax_number           || '',
         pos_layout:           data.pos_layout           || saved.pos_layout           || prev.pos_layout           || 'two_stage',
+        product_scope:        data.product_scope        || saved.product_scope        || prev.product_scope        || 'both',
         batch_costing_enabled: data.batch_costing_enabled !== undefined ? Boolean(data.batch_costing_enabled) : (saved.batch_costing_enabled !== undefined ? Boolean(saved.batch_costing_enabled) : (prev.batch_costing_enabled || false)),
         costing_method:       data.costing_method       || saved.costing_method       || prev.costing_method       || 'fifo'
       }
@@ -918,6 +920,46 @@ function Settings() {
                       />
                     </div>
                   )}
+                </div>
+
+                {/* ─── What this shop sells (product scope) ─── */}
+                <div className="pt-4 border-t border-gray-100 dark:border-slate-700 space-y-2">
+                  <div>
+                    <h3 className="text-xs sm:text-sm font-bold text-gray-900 dark:text-white">What this shop sells</h3>
+                    <p className="text-xs text-gray-600 dark:text-slate-400 mt-0.5 leading-relaxed">
+                      Controls which catalog the POS and Products screens show. Choose mobiles only or accessories only to hide the category you don't deal in.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2" role="radiogroup" aria-label="What this shop sells">
+                    {[
+                      { value: 'both', icon: '📱 📦', title: 'Both', desc: 'Mobiles and accessories' },
+                      { value: 'mobiles', icon: '📱', title: 'Mobiles only', desc: 'Phones with IMEI' },
+                      { value: 'accessories', icon: '📦', title: 'Accessories only', desc: 'General products' },
+                    ].map(opt => {
+                      const active = (form.product_scope || 'both') === opt.value
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          onClick={() => setForm(prev => ({ ...prev, product_scope: opt.value }))}
+                          className={`text-left p-3 rounded-xl border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                            active
+                              ? 'bg-blue-50 dark:bg-blue-950/40 border-blue-400 dark:border-blue-600 ring-1 ring-blue-400'
+                              : 'bg-white dark:bg-slate-900 border-gray-200 dark:border-slate-700 hover:bg-gray-50 dark:hover:bg-slate-800/60'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="text-base" aria-hidden="true">{opt.icon}</span>
+                            {active && <Check size={16} className="text-blue-600 dark:text-blue-400" />}
+                          </div>
+                          <p className="text-xs sm:text-sm font-bold text-gray-900 dark:text-white mt-1">{opt.title}</p>
+                          <p className="text-xs text-gray-500 dark:text-slate-400">{opt.desc}</p>
+                        </button>
+                      )
+                    })}
+                  </div>
                 </div>
 
                 {/* ─── FIFO Batch Inventory Costing Toggle ─── */}

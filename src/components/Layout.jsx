@@ -5,6 +5,7 @@ import { useEffect, useState, useRef, useCallback } from 'react'
 import { supabase } from '../services/supabase'
 import { db } from '../services/db'
 import { hasFeature } from '../utils/featureGate'
+import { useProductScope, showsMobiles } from '../utils/productScope'
 import {
   LayoutDashboard, ShoppingCart, Package, Layers, Boxes,
   Users, BookOpen, MessageSquare, Receipt, Truck,
@@ -26,6 +27,8 @@ function Layout({ children }) {
   const location = useLocation()
   const { isDark, toggleTheme, soundEnabled, toggleSound, themeStyle, setThemeStyle } = useTheme()
   const [showThemeModal, setShowThemeModal] = useState(false)
+  // Shops that sell accessories only hide the mobile-specific tools.
+  const scopeShowsMobiles = showsMobiles(useProductScope(user?.shop_id))
 
   const [lowStock, setLowStock] = useState([])
   const [shopName, setShopName] = useState(() => {
@@ -283,7 +286,7 @@ function Layout({ children }) {
             {hasAccess('pos', ['admin', 'manager', 'cashier']) && (
               <NavItem to="/pos" icon={<ShoppingCart size={18} />} label="POS Billing" active={location.pathname === '/pos'} onClick={() => setSidebarOpen(false)} collapsed={sidebarCollapsed} />
             )}
-            {hasAccess('pos', ['admin', 'manager', 'cashier']) && (
+            {scopeShowsMobiles && hasAccess('pos', ['admin', 'manager', 'cashier']) && (
               <NavItem to="/exchange" icon={<RefreshCw size={18} />} label="Phone Exchange" active={location.pathname === '/exchange'} onClick={() => setSidebarOpen(false)} collapsed={sidebarCollapsed} />
             )}
 
@@ -299,7 +302,7 @@ function Layout({ children }) {
             {hasAccess('inventory', ['admin', 'manager', 'accountant']) && (
               <NavItem to="/inventory" icon={<Boxes size={18} />} label="Stock Inventory" active={location.pathname === '/inventory'} onClick={() => setSidebarOpen(false)} collapsed={sidebarCollapsed} />
             )}
-            {hasAccess('inventory', ['admin', 'manager', 'cashier']) && (
+            {scopeShowsMobiles && hasAccess('inventory', ['admin', 'manager', 'cashier']) && (
               <NavItem
                 to="/custody"
                 icon={<Smartphone size={18} />}
