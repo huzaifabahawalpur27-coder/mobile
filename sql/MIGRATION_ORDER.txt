@@ -58,3 +58,6 @@ sql/atomic_bank_balance.sql
 sql/edit_bank_transaction.sql
 sql/atomic_money_ops.sql
 sql/fix_purchase_net_amount.sql
+
+# --- schema repairs
+sql/fix_phones_additional_costs_column.sql
