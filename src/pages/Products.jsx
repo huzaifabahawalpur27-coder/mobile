@@ -16,6 +16,7 @@ import BatchManagementModal from '../components/BatchManagementModal'
 import { Boxes } from 'lucide-react'
 import { hasFeature } from '../utils/featureGate'
 import { deduplicateProducts, deduplicatePhones } from '../utils/productUtils'
+import { useProductScope, showsMobiles, showsAccessories } from '../utils/productScope'
 import { notify } from '../utils/toast'
 import { confirmDialog } from '../utils/dialog'
 
@@ -65,6 +66,16 @@ function Products() {
 
   const [phones, setPhones] = useState([])
   const [catalogType, setCatalogType] = useState('all') // 'all', 'phones', 'products'
+  // What this shop sells, from Settings: constrains the catalog to one category when set.
+  const productScope = useProductScope(user?.shop_id)
+  const scopeShowsMobiles = showsMobiles(productScope)
+  const scopeShowsAccessories = showsAccessories(productScope)
+  const scopeSingle = !(scopeShowsMobiles && scopeShowsAccessories)
+  useEffect(() => {
+    if (productScope === 'mobiles') setCatalogType('phones')
+    else if (productScope === 'accessories') setCatalogType('products')
+    else setCatalogType(t => (t === 'phones' || t === 'products' || t === 'all') ? t : 'all')
+  }, [productScope])
   const [selectedStorage, setSelectedStorage] = useState('all')
   const [selectedPta, setSelectedPta] = useState('all')
   const [copiedImei, setCopiedImei] = useState(null)
@@ -873,16 +884,20 @@ function Products() {
           <p className="text-xl font-black text-gray-900 mt-0.5">{phones.length + products.length}</p>
           <p className="text-xs text-gray-500">Total catalog items</p>
         </div>
+        {scopeShowsMobiles && (
         <div className="bg-white p-3 rounded-xl border border-purple-100 shadow-xs">
           <p className="text-xs font-black uppercase text-purple-600">Mobile Phones</p>
           <p className="text-xl font-black text-purple-700 mt-0.5">{phones.length}</p>
           <p className="text-xs text-purple-500 font-semibold">{inStockPhonesCount} in stock</p>
         </div>
+        )}
+        {scopeShowsAccessories && (
         <div className="bg-white p-3 rounded-xl border border-blue-100 shadow-xs">
           <p className="text-xs font-black uppercase text-blue-600">General Products</p>
           <p className="text-xl font-black text-blue-700 mt-0.5">{products.length}</p>
           <p className="text-xs text-gray-500">Accessories & items</p>
         </div>
+        )}
         <div className="bg-white p-3 rounded-xl border border-amber-100 shadow-xs">
           <p className="text-xs font-black uppercase text-amber-600">Low Stock Alert</p>
           <p className="text-xl font-black text-amber-600 mt-0.5">{lowStockCount}</p>
@@ -901,6 +916,7 @@ function Products() {
       <div className="bg-white p-4 rounded-xl shadow-xs border border-gray-100 space-y-3">
         {/* Row 1: View Mode Switcher Pills */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-3">
+          {!scopeSingle && (
           <div className="flex items-center gap-1.5 bg-gray-100 p-1 rounded-xl">
             <button
               onClick={() => setCatalogType('all')}
@@ -927,6 +943,7 @@ function Products() {
               <span>📦</span> General Products ({products.length})
             </button>
           </div>
+          )}
 
           <div className="text-xs text-gray-500 font-medium">
             Showing <strong className="text-gray-900">{filteredCatalog.length}</strong> items

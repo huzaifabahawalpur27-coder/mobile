@@ -24,6 +24,7 @@ import {
 } from '../services/whatsappQueueService'
 import { playError } from '../utils/soundEffects'
 import { deduplicateProducts, deduplicatePhones } from '../utils/productUtils'
+import { useProductScope, showsMobiles, showsAccessories } from '../utils/productScope'
 import { recordSaleToAccounts, getBankAccounts } from '../services/bankService'
 import { reconcileOfflineProducts } from '../services/syncService'
 import {
@@ -65,6 +66,16 @@ function POS() {
   const [products, setProducts] = useState([])
   const [phones, setPhones] = useState([])
   const [catalogTab, setCatalogTab] = useState('all') // 'all' | 'products' | 'phones'
+  // What this shop sells, from Settings: constrains the catalog to one category when set.
+  const productScope = useProductScope(user?.shop_id)
+  const scopeShowsMobiles = showsMobiles(productScope)
+  const scopeShowsAccessories = showsAccessories(productScope)
+  const scopeSingle = !(scopeShowsMobiles && scopeShowsAccessories)
+  useEffect(() => {
+    if (productScope === 'mobiles') setCatalogTab('phones')
+    else if (productScope === 'accessories') setCatalogTab('products')
+    else setCatalogTab(t => (t === 'phones' || t === 'products' || t === 'all') ? t : 'all')
+  }, [productScope])
   const [categories, setCategories] = useState([])
   const [customers, setCustomers] = useState([])
   const [brands, setBrands] = useState([])
@@ -2186,7 +2197,8 @@ function POS() {
           )}
         </div>
 
-        {/* Catalog Tab Switcher: All | Accessories | Mobile Phones */}
+        {/* Catalog Tab Switcher: All | Accessories | Mobile Phones (hidden when the shop sells only one category) */}
+        {!scopeSingle && (
         <div className="flex gap-1.5 border-b border-gray-200 dark:border-slate-800 pb-1 shrink-0 overflow-x-auto">
           <button
             type="button"
@@ -2213,6 +2225,7 @@ function POS() {
             </span>
           </button>
         </div>
+        )}
 
         {/* Product & Phone Grid - High-Visibility Responsive Grid */}
         <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 overflow-y-auto flex-1 min-h-0 content-start pb-24 md:pb-0 custom-scrollbar">
