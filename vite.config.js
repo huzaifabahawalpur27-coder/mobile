@@ -55,7 +55,7 @@ export default defineConfig({
         // Allow larger bundles (jsPDF + html2canvas increase bundle size)
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024, // 5 MiB
         // Cache all app assets (JS bundles, CSS, HTML)
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2,traineddata.gz}'],
         // Don't cache these (they change dynamically)
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api/]
@@ -70,6 +70,10 @@ export default defineConfig({
     chunkSizeWarningLimit: 1200,
     rollupOptions: {
       output: {
+        // Tesseract appends the language filename to its model directory.
+        assetFileNames: asset => asset.name === 'eng.traineddata.gz'
+          ? 'assets/ocr-[hash]/eng.traineddata.gz'
+          : 'assets/[name]-[hash][extname]',
         manualChunks(id) {
           if (id.includes('node_modules')) {
             if (id.includes('xlsx') || id.includes('jspdf') || id.includes('html2canvas')) {

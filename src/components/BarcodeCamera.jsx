@@ -2,18 +2,20 @@ import { useEffect, useRef, useState } from 'react'
 import { Camera } from 'lucide-react'
 import Button from './ui/Button'
 import Modal from './ui/Modal'
+import ImeiScreenReader from './ImeiScreenReader'
 
 export default function BarcodeCamera({ onScan, imeiField }) {
   const cameraVideoRef = useRef(null)
   const onScanRef = useRef(onScan)
   const [open, setOpen] = useState(false)
+  const [readScreen, setReadScreen] = useState(false)
   const [cameraScanStatus, setCameraScanStatus] = useState('')
   const [cameraScanError, setCameraScanError] = useState('')
 
   useEffect(() => { onScanRef.current = onScan }, [onScan])
 
   useEffect(() => {
-    if (!open) return undefined
+    if (!open || readScreen) return undefined
 
     let cancelled = false
     let localControls = null
@@ -100,23 +102,35 @@ export default function BarcodeCamera({ onScan, imeiField }) {
       stream?.getTracks?.().forEach(track => track.stop())
       if (videoElement) videoElement.srcObject = null
     }
-  }, [open, imeiField])
+  }, [open, imeiField, readScreen])
 
   return (
     <>
       <Button aria-label={imeiField ? 'Scan ' + imeiField + ' with camera' : 'Scan barcode with camera'}
-        className="shrink-0" onClick={() => setOpen(true)}>
+        className="shrink-0" onClick={() => { setReadScreen(false); setOpen(true) }}>
         <Camera size={18} aria-hidden="true" />
         <span className={imeiField ? 'sm:sr-only' : ''}>Camera</span>
       </Button>
       <Modal open={open} onClose={() => setOpen(false)} title={'Scan ' + (imeiField || 'phone IMEI')}
         footer={<Button onClick={() => setOpen(false)}>Close camera</Button>}>
-        <video ref={cameraVideoRef} autoPlay muted playsInline aria-label="Live barcode camera"
-          className="aspect-video w-full rounded-xl bg-black object-contain" />
-        <p className={cameraScanError ? 'mt-3 text-sm text-red-600' : 'mt-3 text-sm'}
-          role={cameraScanError ? 'alert' : 'status'}>
-          {cameraScanError || cameraScanStatus}
-        </p>
+        <div className="mb-3 grid grid-cols-2 gap-2">
+          <Button aria-pressed={!readScreen} variant={readScreen ? 'secondary' : 'primary'}
+            onClick={() => setReadScreen(false)}>Barcode</Button>
+          <Button aria-pressed={readScreen} variant={readScreen ? 'primary' : 'secondary'}
+            onClick={() => setReadScreen(true)}>Read numbers</Button>
+        </div>
+        {readScreen ? (
+          <ImeiScreenReader onSelect={value => { setOpen(false); onScan(value) }} />
+        ) : (
+          <>
+            <video ref={cameraVideoRef} autoPlay muted playsInline aria-label="Live barcode camera"
+              className="aspect-video w-full rounded-xl bg-black object-contain" />
+            <p className={cameraScanError ? 'mt-3 text-sm text-red-600' : 'mt-3 text-sm'}
+              role={cameraScanError ? 'alert' : 'status'}>
+              {cameraScanError || cameraScanStatus}
+            </p>
+          </>
+        )}
       </Modal>
     </>
   )
