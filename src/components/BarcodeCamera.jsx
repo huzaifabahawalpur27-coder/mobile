@@ -1,11 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
-import { Camera } from 'lucide-react'
+import { Camera, RotateCw } from 'lucide-react'
 import Button from './ui/Button'
 import Modal from './ui/Modal'
 import ImeiScreenReader from './ImeiScreenReader'
 
 export default function BarcodeCamera({ onScan, imeiField }) {
   const cameraVideoRef = useRef(null)
+  const [turns, setTurns] = useState(0)
+  const rotation = useRef(0)
+  const sideways = turns % 2 === 1
+  function rotateTo(value) {
+    rotation.current = value
+    setTurns(value)
+  }
   const onScanRef = useRef(onScan)
   const [open, setOpen] = useState(false)
   const [readScreen, setReadScreen] = useState(false)
@@ -18,7 +25,9 @@ export default function BarcodeCamera({ onScan, imeiField }) {
     if (!open || readScreen) return undefined
 
     let cancelled = false
-    let localControls = null
+    let timer
+    let stream
+    const stop = () => stream?.getTracks().forEach(track => track.stop())
     const videoElement = cameraVideoRef.current
 
     const startCameraScanner = async () => {
@@ -50,38 +59,56 @@ export default function BarcodeCamera({ onScan, imeiField }) {
         const reader = new BrowserMultiFormatReader(hints)
         setCameraScanStatus('Allow camera access, then point the back camera at the IMEI label.')
 
-        const controls = await reader.decodeFromConstraints(
-          {
-            audio: false,
-            video: {
-              facingMode: { ideal: 'environment' },
-              width: { ideal: 1280 },
-              height: { ideal: 720 }
-            }
-          },
-          videoElement,
-          (result) => {
-            if (!result || cancelled) return
-            const scannedValue = result.getText().trim()
-            if (!scannedValue) return
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: {
+            facingMode: { ideal: 'environment' },
+            width: { ideal: 1280 },
+            height: { ideal: 720 }
+          }
+        })
+        if (cancelled) return stop()
+        videoElement.srcObject = stream
+        await videoElement.play()
+        if (cancelled) return
 
-            if (imeiField && !/^\d{15}$/.test(scannedValue)) {
-              setCameraScanStatus('Scan one 15-digit IMEI barcode. Other barcodes are ignored.')
+        const canvas = document.createElement('canvas')
+        const ctx = canvas.getContext('2d', { willReadFrequently: true })
+        function scan() {
+          if (cancelled) return
+          const { videoWidth: w, videoHeight: h } = videoElement
+          if (w && h && videoElement.readyState >= 2 && !document.hidden) {
+            // Decode only the centered 16:9 area visible after rotating the preview.
+            const angle = rotation.current
+            const swapped = angle % 2 === 1
+            const width = Math.min(swapped ? h : w, (swapped ? w : h) * 16 / 9)
+            const height = width * 9 / 16
+            if (canvas.width !== Math.round(width) || canvas.height !== Math.round(height)) {
+              canvas.width = Math.round(width)
+              canvas.height = Math.round(height)
+            }
+            ctx.setTransform(1, 0, 0, 1, canvas.width / 2, canvas.height / 2)
+            ctx.rotate(angle * Math.PI / 2)
+            ctx.drawImage(videoElement, -w / 2, -h / 2)
+            let value
+            try {
+              value = reader.decodeFromCanvas(canvas).getText().trim()
+            } catch {
+              // A frame without a readable barcode is normal during scanning.
+            }
+            if (value && (!imeiField || /^\d{15}$/.test(value))) {
+              setOpen(false)
+              onScanRef.current(value)
               return
             }
-            cancelled = true
-            setOpen(false)
-            onScanRef.current(scannedValue)
+            if (value) setCameraScanStatus('Scan one 15-digit IMEI barcode. Other barcodes are ignored.')
           }
-        )
-
-        localControls = controls
-        if (cancelled) {
-          controls.stop()
-          return
+          timer = setTimeout(scan, 250)
         }
         setCameraScanStatus('Scanning… keep the IMEI barcode inside the frame.')
+        scan()
       } catch (error) {
+        stop()
         if (cancelled) return
         const errorName = String(error?.name || '')
         const message = errorName === 'NotAllowedError' || errorName === 'PermissionDeniedError'
@@ -97,9 +124,8 @@ export default function BarcodeCamera({ onScan, imeiField }) {
 
     return () => {
       cancelled = true
-      localControls?.stop()
-      const stream = videoElement?.srcObject
-      stream?.getTracks?.().forEach(track => track.stop())
+      clearTimeout(timer)
+      stop()
       if (videoElement) videoElement.srcObject = null
     }
   }, [open, imeiField, readScreen])
@@ -107,7 +133,7 @@ export default function BarcodeCamera({ onScan, imeiField }) {
   return (
     <>
       <Button aria-label={imeiField ? 'Scan ' + imeiField + ' with camera' : 'Scan barcode with camera'}
-        className="shrink-0" onClick={() => { setReadScreen(false); setOpen(true) }}>
+        className="shrink-0" onClick={() => { rotateTo(0); setReadScreen(false); setOpen(true) }}>
         <Camera size={18} aria-hidden="true" />
         <span className={imeiField ? 'sm:sr-only' : ''}>Camera</span>
       </Button>
@@ -125,8 +151,17 @@ export default function BarcodeCamera({ onScan, imeiField }) {
           <>
             <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-black">
               <video ref={cameraVideoRef} autoPlay muted playsInline aria-label="Live barcode camera"
-                className="absolute inset-0 h-full w-full object-cover" />
+                className="absolute left-1/2 top-1/2 max-w-none object-cover"
+                style={{
+                  width: sideways ? '56.25%' : '100%',
+                  height: sideways ? '177.777778%' : '100%',
+                  transform: `translate(-50%, -50%) rotate(${turns * 90}deg)`
+                }} />
             </div>
+            <Button block className="mt-3" disabled={Boolean(cameraScanError)}
+              onClick={() => rotateTo((turns + 1) % 4)}>
+              <RotateCw size={18} aria-hidden="true" /> Rotate view
+            </Button>
             <p className={cameraScanError ? 'mt-3 text-sm text-red-600' : 'mt-3 text-sm'}
               role={cameraScanError ? 'alert' : 'status'}>
               {cameraScanError || cameraScanStatus}
