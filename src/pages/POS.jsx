@@ -249,6 +249,12 @@ function POS() {
   const [barcodeMode, setBarcodeMode] = useState(false) // Off by default — user must click to enable
   const [barcodeInput, setBarcodeInput] = useState('')
   const barcodeRef = useRef(null)
+  const cameraVideoRef = useRef(null)
+  const cameraControlsRef = useRef(null)
+  const barcodeValueHandlerRef = useRef(null)
+  const [showCameraScanner, setShowCameraScanner] = useState(false)
+  const [cameraScanStatus, setCameraScanStatus] = useState('')
+  const [cameraScanError, setCameraScanError] = useState('')
 
   useEffect(() => {
     if (barcodeMode && barcodeRef.current) barcodeRef.current.focus()
@@ -285,10 +291,14 @@ function POS() {
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
   }, [barcodeMode]);
 
-  const handleBarcodeSubmit = (e) => {
-    e.preventDefault()
-    const rawSku = barcodeInput.trim()
+  const handleBarcodeValue = (value, { restoreInputFocus = true } = {}) => {
+    const rawSku = String(value || '').trim()
     if (!rawSku) return
+
+    const resetInput = () => {
+      setBarcodeInput('')
+      if (restoreInputFocus) setTimeout(() => barcodeRef.current?.focus(), 50)
+    }
 
     // 1. Check if scanned barcode matches an in-stock mobile phone IMEI 1 or IMEI 2
     const matchedPhone = phones.find(p => {
@@ -299,8 +309,7 @@ function POS() {
 
     if (matchedPhone) {
       addPhoneToCart(matchedPhone)
-      setBarcodeInput('')
-      setTimeout(() => barcodeRef.current?.focus(), 50)
+      resetInput()
       return
     }
 
@@ -329,9 +338,104 @@ function POS() {
       playError()
       notify(`❌ Barcode / IMEI "${rawSku}" — neither phone nor product found.`)
     }
-    setBarcodeInput('')
-    setTimeout(() => barcodeRef.current?.focus(), 50)
+    resetInput()
   }
+  barcodeValueHandlerRef.current = handleBarcodeValue
+
+  const handleBarcodeSubmit = (e) => {
+    e.preventDefault()
+    handleBarcodeValue(barcodeInput)
+  }
+
+  useEffect(() => {
+    if (!showCameraScanner) return undefined
+
+    let cancelled = false
+    let localControls = null
+    const videoElement = cameraVideoRef.current
+
+    const startCameraScanner = async () => {
+      setCameraScanError('')
+      setCameraScanStatus('Preparing camera…')
+
+      if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+        setCameraScanError('Camera scanning needs a secure HTTPS connection and browser camera access. Use the external scanner or type the IMEI.')
+        return
+      }
+
+      try {
+        const [{ BrowserMultiFormatReader }, { BarcodeFormat, DecodeHintType }] = await Promise.all([
+          import('@zxing/browser'),
+          import('@zxing/library')
+        ])
+        if (cancelled || !videoElement) return
+
+        const hints = new Map()
+        hints.set(DecodeHintType.POSSIBLE_FORMATS, [
+          BarcodeFormat.CODE_128,
+          BarcodeFormat.CODE_39,
+          BarcodeFormat.ITF,
+          BarcodeFormat.EAN_13,
+          BarcodeFormat.EAN_8,
+          BarcodeFormat.DATA_MATRIX,
+          BarcodeFormat.QR_CODE
+        ])
+        const reader = new BrowserMultiFormatReader(hints)
+        setCameraScanStatus('Allow camera access, then point the back camera at the IMEI label.')
+
+        const controls = await reader.decodeFromConstraints(
+          {
+            audio: false,
+            video: {
+              facingMode: { ideal: 'environment' },
+              width: { ideal: 1280 },
+              height: { ideal: 720 }
+            }
+          },
+          videoElement,
+          (result, _error, scanControls) => {
+            if (!result || cancelled) return
+            const scannedValue = result.getText().trim()
+            if (!scannedValue) return
+
+            scanControls?.stop()
+            cameraControlsRef.current?.stop()
+            setShowCameraScanner(false)
+            barcodeValueHandlerRef.current?.(scannedValue, { restoreInputFocus: false })
+          }
+        )
+
+        localControls = controls
+        if (cancelled) {
+          controls.stop()
+          return
+        }
+        cameraControlsRef.current = controls
+        setCameraScanStatus('Scanning… keep the IMEI barcode inside the frame.')
+      } catch (error) {
+        if (cancelled) return
+        const errorName = String(error?.name || '')
+        const message = errorName === 'NotAllowedError' || errorName === 'PermissionDeniedError'
+          ? 'Camera permission was denied. Allow camera access in your browser settings, or use the external scanner/type the IMEI.'
+          : errorName === 'NotFoundError' || errorName === 'DevicesNotFoundError'
+            ? 'No camera was found on this device.'
+            : 'Could not start the camera. Use the external scanner or type the IMEI.'
+        setCameraScanError(message)
+      }
+    }
+
+    startCameraScanner()
+
+    return () => {
+      cancelled = true
+      localControls?.stop()
+      cameraControlsRef.current?.stop()
+      cameraControlsRef.current = null
+      const stream = videoElement?.srcObject
+      stream?.getTracks?.().forEach(track => track.stop())
+      if (videoElement) videoElement.srcObject = null
+    }
+  }, [showCameraScanner])
 
   // Save walk-in as customer
   const [showSaveCustomer, setShowSaveCustomer] = useState(false)
@@ -2164,9 +2268,36 @@ function POS() {
               className="flex-1 bg-transparent outline-none text-sm font-mono text-green-800 placeholder-green-400"
               autoComplete="off"
             />
-            <button type="submit" className="text-xs bg-green-500 hover:bg-green-600 text-white px-3 py-1 rounded-lg font-bold">Add</button>
-            <button type="button" onClick={() => { setBarcodeMode(false); setBarcodeInput('') }} className="text-xs text-green-600 hover:text-red-500 font-bold px-2">✕ Exit</button>
+            <button type="button" onClick={() => { setCameraScanError(''); setShowCameraScanner(true) }} className="min-h-10 shrink-0 rounded-lg border border-green-300 bg-white px-3 text-sm font-bold text-green-700 hover:bg-green-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-600">
+              📷 Camera
+            </button>
+            <button type="submit" className="min-h-10 shrink-0 rounded-lg bg-green-500 px-3 text-sm font-bold text-white hover:bg-green-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-700">Add</button>
+            <button type="button" onClick={() => { setBarcodeMode(false); setBarcodeInput('') }} className="min-h-10 shrink-0 px-2 text-sm font-bold text-green-700 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-600">✕ Exit</button>
           </form>
+        )}
+
+        {showCameraScanner && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-3 sm:p-5" role="dialog" aria-modal="true" aria-labelledby="pos-imei-camera-title">
+            <div className="w-full max-w-xl overflow-hidden rounded-2xl border border-white/10 bg-white p-4 shadow-2xl dark:bg-slate-900 sm:p-5">
+              <div className="mb-3 flex items-center justify-between gap-3">
+                <div>
+                  <h2 id="pos-imei-camera-title" className="text-base font-bold text-gray-900 dark:text-white">Scan phone IMEI</h2>
+                  <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">Hold the IMEI barcode steady inside the frame.</p>
+                </div>
+                <button type="button" aria-label="Close camera scanner" data-dialog-close onClick={() => setShowCameraScanner(false)} className="min-h-10 min-w-10 rounded-full bg-gray-100 text-lg font-bold text-gray-700 hover:bg-gray-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 dark:bg-slate-800 dark:text-white dark:hover:bg-slate-700">✕</button>
+              </div>
+
+              <div className="aspect-video overflow-hidden rounded-xl bg-black">
+                <video ref={cameraVideoRef} autoPlay muted playsInline aria-label="Live camera view for scanning an IMEI barcode" className="h-full w-full object-cover" />
+              </div>
+              <p className={`mt-3 min-h-10 text-sm ${cameraScanError ? 'font-semibold text-red-600 dark:text-red-400' : 'text-gray-700 dark:text-gray-200'}`} role={cameraScanError ? 'alert' : 'status'} aria-live="polite">
+                {cameraScanError || cameraScanStatus}
+              </p>
+              <div className="mt-2 flex justify-end">
+                <button type="button" data-dialog-close onClick={() => setShowCameraScanner(false)} className="min-h-10 rounded-lg border border-gray-300 px-4 text-sm font-semibold text-gray-700 hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 dark:border-slate-700 dark:text-gray-200 dark:hover:bg-slate-800">Close camera</button>
+              </div>
+            </div>
+          </div>
         )}
 
         {/* Search + Filters */}
