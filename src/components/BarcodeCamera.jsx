@@ -123,8 +123,10 @@ export default function BarcodeCamera({ onScan, imeiField }) {
           <ImeiScreenReader onSelect={value => { setOpen(false); onScan(value) }} />
         ) : (
           <>
-            <video ref={cameraVideoRef} autoPlay muted playsInline aria-label="Live barcode camera"
-              className="aspect-video w-full rounded-xl bg-black object-contain" />
+            <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-black">
+              <video ref={cameraVideoRef} autoPlay muted playsInline aria-label="Live barcode camera"
+                className="absolute inset-0 h-full w-full object-cover" />
+            </div>
             <p className={cameraScanError ? 'mt-3 text-sm text-red-600' : 'mt-3 text-sm'}
               role={cameraScanError ? 'alert' : 'status'}>
               {cameraScanError || cameraScanStatus}

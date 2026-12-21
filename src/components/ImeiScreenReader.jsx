@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import Button from './ui/Button'
+import { RotateCw } from 'lucide-react'
 
 export default function ImeiScreenReader({ onSelect }) {
   const videoRef = useRef(null)
@@ -8,6 +9,8 @@ export default function ImeiScreenReader({ onSelect }) {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('Starting camera…')
   const [numbers, setNumbers] = useState([])
+  const [turns, setTurns] = useState(0)
+  const sideways = turns % 2 === 1
 
   useEffect(() => {
     const video = videoRef.current
@@ -25,7 +28,7 @@ export default function ImeiScreenReader({ onSelect }) {
         await video.play()
         if (closed) return
         setReady(true)
-        setMessage('Fit the full IMEI inside the frame. Hold steady until the digits are sharp.')
+        setMessage('Line up all 15 digits from left to right. Rotate the view if the text is sideways.')
       } catch {
         stop()
         if (!closed) setMessage('Camera unavailable. Allow camera access over HTTPS or enter the IMEI manually.')
@@ -52,13 +55,18 @@ export default function ImeiScreenReader({ onSelect }) {
     setMessage('Reading on this device… The first scan may take a moment.')
     try {
       // Match the centered object-cover preview exactly, including portrait cameras.
-      const width = Math.min(w, h * 3)
-      const height = width / 3
+      const width = Math.min(w, h * (sideways ? 1 / 3 : 3))
+      const height = width * (sideways ? 3 : 1 / 3)
       const canvas = document.createElement('canvas')
-      canvas.width = Math.min(1800, Math.max(1200, width))
+      canvas.width = Math.min(1800, Math.max(1200, sideways ? height : width))
       canvas.height = canvas.width / 3
       const ctx = canvas.getContext('2d')
-      ctx.drawImage(video, (w - width) / 2, (h - height) / 2, width, height, 0, 0, canvas.width, canvas.height)
+      ctx.translate(canvas.width / 2, canvas.height / 2)
+      ctx.rotate(turns * Math.PI / 2)
+      const targetWidth = sideways ? canvas.height : canvas.width
+      const targetHeight = sideways ? canvas.width : canvas.height
+      ctx.drawImage(video, (w - width) / 2, (h - height) / 2, width, height,
+        -targetWidth / 2, -targetHeight / 2, targetWidth, targetHeight)
       const { recognizeImeis } = await import('../utils/recognizeImeis')
       if (controller.signal.aborted) return
       const values = await recognizeImeis(canvas, controller.signal)
@@ -76,9 +84,19 @@ export default function ImeiScreenReader({ onSelect }) {
   }
 
   return (
-    <div className="grid gap-3">
-      <video ref={videoRef} autoPlay muted playsInline aria-label="IMEI number preview"
-        className="aspect-[3/1] w-full rounded-xl bg-black object-cover" />
+    <div className="grid min-w-0 grid-cols-1 gap-3">
+      <div className="relative aspect-[3/1] w-full overflow-hidden rounded-xl bg-black">
+        <video ref={videoRef} autoPlay muted playsInline aria-label="IMEI number preview"
+          className="absolute left-1/2 top-1/2 max-w-none object-cover"
+          style={{
+            width: sideways ? '33.333333%' : '100%',
+            height: sideways ? '300%' : '100%',
+            transform: `translate(-50%, -50%) rotate(${turns * 90}deg)`
+          }} />
+      </div>
+      <Button disabled={!ready || busy} onClick={() => setTurns(value => (value + 1) % 4)}>
+        <RotateCw size={18} aria-hidden="true" /> Rotate view
+      </Button>
       <p role="status" className="text-sm">{message}</p>
       {numbers.map(value => (
         <Button key={value} variant="primary" onClick={() => onSelect(value)}>
