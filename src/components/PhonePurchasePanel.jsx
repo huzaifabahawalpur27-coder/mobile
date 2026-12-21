@@ -1,3 +1,4 @@
+import BarcodeCamera from './BarcodeCamera'
 import { useState, useRef, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../services/supabase'
@@ -83,6 +84,8 @@ export default function PhonePurchasePanel({ suppliers = [], onPurchaseComplete,
   const [historyMatch, setHistoryMatch] = useState(null)
   const [imeiLookupLoading, setImeiLookupLoading] = useState(false)
   const lookupTimeoutRef = useRef(null)
+  const lookupVersion = useRef(0)
+  const secondaryEntered = useRef(false)
 
   // Quick Supplier state
   const [showSupplierModal, setShowSupplierModal] = useState(false)
@@ -294,15 +297,34 @@ export default function PhonePurchasePanel({ suppliers = [], onPurchaseComplete,
     m => m.name.toLowerCase() === phoneForm.model.trim().toLowerCase()
   )?.colors || []
 
+  function updateSecondaryImei(value) {
+    secondaryEntered.current = Boolean(value)
+    setPhoneForm(prev => ({ ...prev, imei_2: value }))
+  }
+
+  function updatePrimaryImei(value, immediate = false) {
+    clearTimeout(lookupTimeoutRef.current)
+    lookupVersion.current++
+    const keepSecondary = secondaryEntered.current
+    setPhoneForm(prev => ({ ...prev, imei_1: value, imei_2: keepSecondary ? prev.imei_2 : '' }))
+    setHistoryMatch(null)
+    if (immediate) performImeiLookup(value)
+    else lookupTimeoutRef.current = setTimeout(() => performImeiLookup(value), 350)
+  }
+
   // Focus IMEI 1 input on load
   useEffect(() => {
     imeiInputRef.current?.focus()
+    return () => clearTimeout(lookupTimeoutRef.current)
   }, [])
 
   // 🔍 Smart IMEI Auto-Fetch for Customer Phone Buy-Backs
   const performImeiLookup = async (imeiRaw) => {
+    clearTimeout(lookupTimeoutRef.current)
+    const version = ++lookupVersion.current
     const cleanImei = String(imeiRaw || '').replace(/[^0-9]/g, '')
     if (cleanImei.length < 8) {
+      setImeiLookupLoading(false)
       setHistoryMatch(null)
       return
     }
@@ -393,9 +415,10 @@ export default function PhonePurchasePanel({ suppliers = [], onPurchaseComplete,
           status: foundPhone.status
         }
 
+        if (version !== lookupVersion.current) return
         setHistoryMatch(match)
 
-        // Auto-fill all device specs into form
+        const keepSecondary = secondaryEntered.current
         setPhoneForm(prev => ({
           ...prev,
           brand: match.brand || prev.brand,
@@ -403,18 +426,19 @@ export default function PhonePurchasePanel({ suppliers = [], onPurchaseComplete,
           storage: match.storage || prev.storage,
           color: match.color || prev.color,
           pta_status: match.pta_status || prev.pta_status,
-          imei_2: match.imei_2 || prev.imei_2,
+          imei_2: keepSecondary ? prev.imei_2 : (String(match.imei_2).replace(/\D/g, '') === cleanImei
+            ? match.imei_1 : match.imei_2) || '',
           condition: 'Used',
           sale_price: prev.sale_price || (originalPrice ? String(Math.round(originalPrice * 0.95)) : ''),
           notes: prev.notes || (soldDate ? `[Customer Buy-Back: Originally sold on ${new Date(soldDate).toLocaleDateString()} to ${originalBuyer}]` : `[Buy-Back from ${originalBuyer}]`)
         }))
-      } else {
+      } else if (version === lookupVersion.current) {
         setHistoryMatch(null)
       }
     } catch (e) {
       console.warn('IMEI lookup error:', e)
     } finally {
-      setImeiLookupLoading(false)
+      if (version === lookupVersion.current) setImeiLookupLoading(false)
     }
   }
 
@@ -511,6 +535,10 @@ export default function PhonePurchasePanel({ suppliers = [], onPurchaseComplete,
     setPhoneCart(prev => [newPhone, ...prev])
 
     // Reset IMEI fields and model, keep brand/storage/condition for rapid batch entry
+    clearTimeout(lookupTimeoutRef.current)
+    lookupVersion.current++
+    secondaryEntered.current = false
+    setImeiLookupLoading(false)
     setPhoneForm(prev => ({
       ...prev,
       imei_1: '',
@@ -1178,37 +1206,33 @@ export default function PhonePurchasePanel({ suppliers = [], onPurchaseComplete,
                     </span>
                   )}
                 </div>
-                <div className="relative">
-                  <input aria-label="Scan or enter IMEI 1"
-                    ref={imeiInputRef}
-                    type="text"
-                    required
-                    placeholder="Scan or enter IMEI 1..."
-                    value={phoneForm.imei_1}
-                    onChange={e => {
-                      const val = e.target.value
-                      setPhoneForm(prev => ({ ...prev, imei_1: val }))
-                      if (lookupTimeoutRef.current) clearTimeout(lookupTimeoutRef.current)
-                      lookupTimeoutRef.current = setTimeout(() => {
-                        performImeiLookup(val)
-                      }, 350)
-                    }}
-                    onBlur={() => performImeiLookup(phoneForm.imei_1)}
-                    onKeyDown={e => {
-                      if (e.key === 'Enter') {
-                        performImeiLookup(phoneForm.imei_1)
-                      }
-                    }}
-                    className={`w-full pl-9 pr-8 py-2 border rounded-xl font-mono text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition ${
-                      historyMatch ? 'border-amber-400 bg-amber-50/20' : 'border-gray-300'
-                    }`}
-                  />
-                  <Scan className="w-4 h-4 text-gray-500 absolute left-3 top-2.5" />
-                  {imeiLookupLoading && (
-                    <div className="absolute right-3 top-2.5">
-                      <div className="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
-                    </div>
-                  )}
+                <div className="flex items-center gap-2">
+                  <div className="relative min-w-0 flex-1">
+                    <input aria-label="Scan or enter IMEI 1"
+                      ref={imeiInputRef}
+                      type="text"
+                      required
+                      placeholder="Scan or enter IMEI 1..."
+                      value={phoneForm.imei_1}
+                      onChange={e => updatePrimaryImei(e.target.value)}
+                      onBlur={() => performImeiLookup(phoneForm.imei_1)}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter') {
+                          performImeiLookup(phoneForm.imei_1)
+                        }
+                      }}
+                      className={`w-full pl-9 pr-8 py-2 border rounded-xl font-mono text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition ${
+                        historyMatch ? 'border-amber-400 bg-amber-50/20' : 'border-gray-300'
+                      }`}
+                    />
+                    <Scan className="w-4 h-4 text-gray-500 absolute left-3 top-2.5" />
+                    {imeiLookupLoading && (
+                      <div className="absolute right-3 top-2.5">
+                        <div className="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
+                      </div>
+                    )}
+                  </div>
+                  <BarcodeCamera imeiField="IMEI 1" onScan={value => updatePrimaryImei(value, true)} />
                 </div>
               </div>
 
@@ -1216,13 +1240,16 @@ export default function PhonePurchasePanel({ suppliers = [], onPurchaseComplete,
                 <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">
                   IMEI 2 <span className="text-gray-500 font-normal">(Optional)</span>
                 </label>
-                <input aria-label=" IMEI 2 (Optional) "
-                  type="text"
-                  placeholder="Scan or enter IMEI 2..."
-                  value={phoneForm.imei_2}
-                  onChange={e => setPhoneForm(prev => ({ ...prev, imei_2: e.target.value }))}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-xl font-mono text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition"
-                />
+                <div className="flex items-center gap-2">
+                  <input aria-label=" IMEI 2 (Optional) "
+                    type="text"
+                    placeholder="Scan or enter IMEI 2..."
+                    value={phoneForm.imei_2}
+                    onChange={e => updateSecondaryImei(e.target.value)}
+                    className="min-w-0 flex-1 px-3 py-2 border border-gray-300 rounded-xl font-mono text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition"
+                  />
+                  <BarcodeCamera imeiField="IMEI 2" onScan={updateSecondaryImei} />
+                </div>
               </div>
             </div>
 
