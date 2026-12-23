@@ -102,7 +102,8 @@ async function requireSuperadmin(req, res, next) {
     } else if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(bearer)) {
       const { data: session, error } = await supabase.from('sessions')
         .select('user_id, expires_at').eq('token', bearer).gt('expires_at', new Date().toISOString()).maybeSingle()
-      if (error || !session) return res.status(401).json({ error: 'Session expired' })
+      if (error) return res.status(503).json({ error: 'Unable to validate session right now' })
+      if (!session) return res.status(401).json({ error: 'Session expired' })
       userId = session.user_id
     } else {
       return res.status(401).json({ error: 'Invalid session' })
@@ -110,7 +111,8 @@ async function requireSuperadmin(req, res, next) {
 
     const { data: user, error } = await supabase.from('users')
       .select('id, username, email, role, is_active').eq('id', userId).maybeSingle()
-    if (error || !user || user.is_active === false || user.role !== 'superadmin') {
+    if (error) return res.status(503).json({ error: 'Unable to validate administrator right now' })
+    if (!user || user.is_active === false || user.role !== 'superadmin') {
       return res.status(403).json({ error: 'Superadmin access required' })
     }
     req.admin = user
@@ -148,7 +150,8 @@ app.post('/api/admin/session', async (req, res) => {
     const { data: user, error } = await supabase.from('users')
       .select('id, email, username, role, shop_id, is_active')
       .ilike('email', email).eq('password', passwordHash).eq('role', 'superadmin').eq('is_active', true).maybeSingle()
-    if (error || !user) return res.status(401).json({ error: 'Invalid email or password' })
+    if (error) return res.status(503).json({ error: 'Unable to sign in right now' })
+    if (!user) return res.status(401).json({ error: 'Invalid email or password' })
     return res.json({ token: signAdminToken(user), user })
   } catch {
     return res.status(503).json({ error: 'Unable to sign in right now' })

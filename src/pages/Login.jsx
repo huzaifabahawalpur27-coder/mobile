@@ -4,7 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useAuth } from '../context/AuthContext'
 import { supabase, rlsSession } from '../services/supabase'
-import { supabaseAdmin } from '../services/supabaseAdmin'
+import { requestSecureLogin, classifyLoginError, hasValidOnlineSession } from '../utils/loginFlow'
 import { db as localDB } from '../services/db'
 import { hashPassword } from '../utils/authUtils'
 import { RELOGIN_NOTICE_KEY } from '../services/sessionHealth'
@@ -170,95 +170,41 @@ function Login() {
     try {
       const hashedPassword = await hashPassword(password)
       const cleanUsername = username.trim()
-      let loginData = null
-
-      const { data: loginResult, error: rpcError } = await supabase.rpc('secure_login', {
+      // The RPC is the only online sign-in authority. Never read privileged user
+      // records as a fallback when an unauthenticated request fails.
+      const { data: loginData, error: rpcError } = await requestSecureLogin(supabase, {
         p_username: cleanUsername,
         p_password_hash: hashedPassword
       })
 
-      if (!rpcError && loginResult) {
-        loginData = loginResult
-      } else {
-        if (supabaseAdmin) {
-          try {
-            const { data: adminUser, error: adminErr } = await supabaseAdmin
-              .from('users')
-              .select('*')
-              .or(`username.ilike.${cleanUsername},email.ilike.${cleanUsername}`)
-              .eq('is_active', true)
-              .maybeSingle()
-
-            if (!adminErr && adminUser && adminUser.password === hashedPassword) {
-              loginData = {
-                success: true,
-                user: {
-                  id: adminUser.id,
-                  username: adminUser.username,
-                  email: adminUser.email || '',
-                  role: adminUser.role,
-                  shop_id: adminUser.shop_id,
-                  permissions: adminUser.permissions || []
-                },
-                shop_config: {
-                  plan_name: 'Pro',
-                  product_limit: 10000,
-                  user_limit: 10,
-                  status: 'active'
-                }
-              }
-            }
-          } catch (adminFallbackErr) {
-            console.error('supabaseAdmin fallback exception:', adminFallbackErr)
-          }
-        }
+      if (rpcError) {
+        const failure = classifyLoginError(rpcError, navigator.onLine)
+        if (failure.offline) return await attemptOfflineLogin()
+        setError(failure.message)
+        return
       }
 
-      if (!loginData || !loginData.success) {
-        if (rpcError) {
-          const errMsg = (rpcError.message || '').toLowerCase()
-          const isNetworkError = errMsg.includes('fetch') ||
-            errMsg.includes('network') ||
-            errMsg.includes('failed to fetch') ||
-            errMsg.includes('load failed') ||
-            rpcError.code === 'NETWORK_ERROR' ||
-            !navigator.onLine
-
-          if (isNetworkError) {
-            return attemptOfflineLogin()
-          }
-
-          setError(rpcError.message || 'Login service unavailable. Please contact support.')
-          setLoading(false)
-          return
-        }
-
+      if (!loginData?.success) {
         let msg = loginData?.error || loginData?.message || 'Invalid username or password'
-        if (msg.includes('multiple accounts') || msg.includes('Multiple accounts')) {
+        if (msg.toLowerCase().includes('multiple accounts')) {
           msg = 'Multiple accounts share this username. Please sign in using your full email address.'
         }
         setError(msg)
-        setLoading(false)
+        return
+      }
+
+      // Fail closed if the server returned a malformed or tokenless success.
+      if (!hasValidOnlineSession(loginData)) {
+        setError('The sign-in service returned an invalid session. Please contact support.')
         return
       }
 
       const userData = loginData.user
       const shopConfig = loginData.shop_config || {}
+      localStorage.setItem('session_token', loginData.session_token)
 
-      // Use only the token secure_login created on the server. Never invent one: the
-      // server would not recognise it and every screen would load empty.
-      if (loginData.session_token) {
-        localStorage.setItem('session_token', loginData.session_token)
-      } else {
-        localStorage.removeItem('session_token')
-        console.warn('Login reply had no session_token; the server will not recognise this session.')
-      }
-
-      // Superadmin Redirect Fast-Path
-      const isSuperadmin = userData.role === 'superadmin' ||
-                           userData.username?.toLowerCase() === 'superadmin' ||
-                           cleanUsername.toLowerCase() === 'babarjoya@gmail.com' ||
-                           userData.email?.toLowerCase() === 'babarjoya@gmail.com'
+      // Only the authoritative database role can grant administrative access.
+      const isSuperadmin = userData.role === 'superadmin'
 
       if (isSuperadmin) {
         const sessionUser = {
@@ -371,9 +317,9 @@ function Login() {
 
       navigate('/dashboard')
 
-    } catch (networkError) {
-      console.error('Network or auth error during login:', networkError)
-      return attemptOfflineLogin()
+    } catch (loginError) {
+      console.error('Could not complete sign-in:', loginError)
+      setError('Unable to complete sign-in. Please try again.')
     } finally {
       setLoading(false)
     }

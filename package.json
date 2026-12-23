@@ -8,7 +8,7 @@
     "api": "node api-server.js",
     "build": "vite build",
     "lint": "eslint .",
-    "test": "node scripts/test_money_math.mjs && node scripts/test_profit.mjs && node scripts/test_imei.mjs",
+    "test": "node scripts/test_money_math.mjs && node scripts/test_profit.mjs && node scripts/test_imei.mjs && node scripts/test_login_flow.mjs",
     "preview": "vite preview",
     "postinstall": "node scripts/patchHtml2canvas.cjs"
   },
