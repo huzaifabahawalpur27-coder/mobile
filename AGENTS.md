@@ -14,15 +14,15 @@ Read this first, then inspect only the modules needed. Treat this as the compact
 Root: `npm run dev`, `npm run build`, `npm run lint`, `npm run preview`.
 Standalone admin: `cd superadmin`, then the same npm scripts.
 
-- Root lint currently exits successfully with 0 errors and 113 warnings (hook dependencies, unused values, empty catches, and related cleanup).
-- Latest root build compiled, but the command exited nonzero during PWA/temp dependency initialization with Windows `EPERM` resolving `C:\Users\...\AppData`; Vite also warned that the 500.86 kB shared JS chunk exceeds its 500 kB threshold. Recheck in the deployment/CI environment before treating this as a code build failure.
+- Root lint currently exits successfully with 0 errors and about 195 warnings (hook dependencies, unused values, empty catches, and related cleanup).
+- Root build exits successfully (checked 25 December 2026); Vite warns that the export vendor chunk (about 1 MB) is over its size threshold.
 - Route chunks and action-time PDF/XLSX loading are already in use; do not assume the app is one monolithic entry bundle.
 
 ## Data, Auth, Offline
 
 - Supabase/RLS header helpers: `src/services/supabase.js`; Dexie schema: `src/services/db.js`; queue runner: `src/services/syncService.js` (30-second interval and `online` event, started by app bootstrap).
 - Login is in `src/pages/Login.jsx`, auth state in `src/context/AuthContext.jsx`. Current offline design persists identity/session material and password hashes in browser storage; this is a security-sensitive legacy constraint, not a secure authorization boundary.
-- **Never put service-role credentials in browser/Vite `VITE_*` variables.** `src/services/supabaseAdmin.js` and the separate admin client currently do this; privileged work belongs behind a trusted server/Edge Function. Check and rotate any key that may have been deployed.
+- **Never put service-role credentials in browser/Vite `VITE_*` variables.** Privileged work goes through the authenticated `/api/admin/*` server proxy (`api-server.js`). Older builds did expose the key, so rotate any key that may have been deployed.
 - Enforce tenant isolation and roles in database RLS/RPC/server code, not only frontend filters or `ProtectedRoute`. Review SQL migrations together; order and duplicate policies materially affect security.
 - Preserve shop-scoped localStorage key patterns (`shop_name_${shopId}`, `shop_logo_${shopId}`, `shop_settings_${shopId}`, plan and print settings). Avoid casual changes to sync queue, session, or offline-login behavior. Do not discard queued business writes silently; use idempotency and observable recovery.
 

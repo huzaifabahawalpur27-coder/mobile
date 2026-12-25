@@ -21,11 +21,12 @@ For the standalone admin UI, install `superadmin/` dependencies and run its Vite
 
 For an existing EdgeX database, apply [production_security_hardening.sql](sql/production_security_hardening.sql) once in the Supabase SQL Editor. It is the consolidated final security migration; it replaces the unsafe policies and grants regardless of earlier migration order. It assumes the core `shops`, `users`, `sessions`, `sales`, `purchases`, and `subscription_plans` tables exist. Review the target schema and try it in staging first. Do not concatenate or rerun the historical setup scripts: some insert demo records, redefine the same RPCs, or grant broad access. This migration requires active rows in `sessions` and `users` for shop-scoped access.
 
-For a brand-new Supabase project, this file is not a complete base-schema installer. The repository does not yet contain a clean, demo-free, ordered fresh-install bundle; do not use `COMPLETE_SUPABASE_SETUP.sql` as a production one-click installer because it seeds demo credentials/data and includes broad grants that need to be reviewed.
+For a brand-new Supabase project, apply the scripts listed in [sql/MIGRATION_ORDER.txt](sql/MIGRATION_ORDER.txt), in that order (see [sql/README.md](sql/README.md)). Do not use `COMPLETE_SUPABASE_SETUP.sql` as a production one-click installer because it seeds demo credentials/data and includes broad grants that need to be reviewed.
 
 ## Checks
 
 ```sh
+npm test
 npm run lint
 npm run build
 ```
