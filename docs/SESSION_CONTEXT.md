@@ -11,10 +11,10 @@ for the conventions; this file is the history, the current state and what is ope
   `shop_id` and row security.
 - **Repository:** `github.com/huzaifabahawalpur27-coder/mobile`. This is the only
   repository the work below lives in.
-- **Local folder:** `C:\exmobile`. It has two remotes:
-  - `mobile` = the repository above. `main` tracks `mobile/main`.
-  - `origin` = `BabarJoya/sanitary-pos`, an older sister copy of the app (version
-    2.2.0). Do not pull from or push to `origin` for this work; the histories are
+- **Local folder:** `C:\exmobile`. It has two remotes (updated 25 December 2026):
+  - `origin` = the repository above. `main` tracks `origin/main`.
+  - `sanitary-pos` = `BabarJoya/sanitary-pos`, an older sister copy of the app
+    (version 2.2.0). Do not pull from or push to it for this work; the histories are
     unrelated.
 - `edgexmobile/exmobile` on GitHub is empty and unused.
 
@@ -28,6 +28,10 @@ for the conventions; this file is the history, the current state and what is ope
 - Report honestly what was tested and what was not.
 
 ## Branches right now
+
+**Update, 25 December 2026:** the UI work below is on `main`, as is the sign-in fix
+(pull request 2). The table and "Waiting on the owner" item 1 are kept as history.
+The nightly backup is still skipping because its two secrets are not set.
 
 | Branch | Commit | Contains |
 |---|---|---|

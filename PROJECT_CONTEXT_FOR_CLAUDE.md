@@ -24,9 +24,9 @@
 - **Client Storage & Offline**: Dexie.js (`src/services/db.js`), LocalStorage (shop-scoped keys like `shop_settings_${shopId}`).
 - **Backend & Cloud Database**: Supabase PostgreSQL with Row Level Security (RLS) policies and `SECURITY DEFINER` RPCs (`src/services/supabase.js`).
 - **PDF & Canvas Engine**: jsPDF, `jspdf-autotable`, HTML5 Canvas 2D context (`loadPdfLibraries` dynamic import).
-- **Git Remote Constraint**: 
-  - Remote **`mobile`** (`https://github.com/huzaifabahawalpur27-coder/mobile.git`) is the PRIMARY upstream.
-  - **CRITICAL**: Always push to `mobile main`. **NEVER** push to `origin`.
+- **Git Remotes** (check with `git remote -v`; names can differ between machines):
+  - `origin` = `https://github.com/huzaifabahawalpur27-coder/mobile.git`, the primary repository.
+  - `sanitary-pos` = an older sister copy. **NEVER** push to or pull from it.
 
 ---
 
@@ -182,11 +182,8 @@ The page and PDF share an identical, cohesive template structure:
 ## 7. Critical Operational Guidelines for Future Work
 
 1. **Remote Push Rule**:
-   - Push ONLY to `mobile main`:
-     ```bash
-     git push mobile main
-     ```
-   - NEVER push to `origin`.
+   - Push ONLY to the `mobile` repository (`origin`), on a work branch; merge to `main` when the owner asks.
+   - NEVER push to the `sanitary-pos` remote.
 2. **Offline Data Persistence**:
    - Do not wipe or casually refactor `localStorage` keys (`shop_settings_${shopId}`, `shop_name_${shopId}`, `shop_logo_${shopId}`).
    - Do not break offline fallback in `src/pages/PublicInvoice.jsx` or the sync queue in `src/services/syncService.js`.
